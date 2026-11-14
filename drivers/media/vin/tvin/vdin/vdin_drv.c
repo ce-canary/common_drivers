@@ -1019,8 +1019,11 @@ static void vdin_vf_init(struct vdin_dev_s *devp)
 __maybe_unused static void vdin_rdma_irq(void *arg)
 {
 	struct vdin_dev_s *devp = arg;
+	unsigned long flags;
 	int ret;
 
+	/* the isr fills the table under this lock */
+	spin_lock_irqsave(&devp->isr_lock, flags);
 	ret = rdma_config(devp->rdma_handle,
 			  (devp->rdma_enable & 1) ?
 			  devp->rdma_irq : RDMA_TRIGGER_MANUAL);
@@ -1028,6 +1031,7 @@ __maybe_unused static void vdin_rdma_irq(void *arg)
 		devp->flags_isr |= VDIN_FLAG_RDMA_DONE;
 	else
 		devp->flags_isr &= ~VDIN_FLAG_RDMA_DONE;
+	spin_unlock_irqrestore(&devp->isr_lock, flags);
 
 	devp->rdma_irq_cnt++;
 	return;
@@ -3649,7 +3653,6 @@ irq_handled:
 
 	devp->vdin_irq_flag = 0;
 
-	spin_unlock_irqrestore(&devp->isr_lock, flags);
 #ifdef CONFIG_AMLOGIC_MEDIA_RDMA
 	if ((devp->flags & VDIN_FLAG_RDMA_ENABLE) &&
 	    (devp->flags_isr & VDIN_FLAG_RDMA_DONE)) {
@@ -3662,6 +3665,7 @@ irq_handled:
 			devp->flags_isr &= ~VDIN_FLAG_RDMA_DONE;
 	}
 #endif
+	spin_unlock_irqrestore(&devp->isr_lock, flags);
 
 #ifndef CONFIG_AMLOGIC_ZAPPER_CUT
 	vdin_sct_queue_work(devp);
@@ -3942,7 +3946,6 @@ irqreturn_t vdin_v4l2_isr(int irq, void *dev_id)
 
 irq_handled:
 	devp->vdin_irq_flag = 0;
-	spin_unlock_irqrestore(&devp->isr_lock, flags);
 #ifdef CONFIG_AMLOGIC_MEDIA_RDMA
 	if ((devp->flags & VDIN_FLAG_RDMA_ENABLE) &&
 	    (devp->flags_isr & VDIN_FLAG_RDMA_DONE)) {
@@ -3955,6 +3958,7 @@ irq_handled:
 			devp->flags_isr &= ~VDIN_FLAG_RDMA_DONE;
 	}
 #endif
+	spin_unlock_irqrestore(&devp->isr_lock, flags);
 	isr_log(devp->vfp);
 
 	return IRQ_HANDLED;
