@@ -41,6 +41,7 @@
 #define VF_FLAG_NORMAL_FRAME		 0x00000001
 #define VF_FLAG_FREEZED_FRAME		 0x00000002
 #define VF_FLAG_ONE_BUFFER_MODE		 0x00000004
+#define VF_FLAG_NEED_DROP		 0x00000020
 
 #define VFRAME_DISP_MAX_NUM	25
 #define VDIN_CANVAS_MIN_CNT	3
@@ -136,6 +137,10 @@ struct vf_entry {
 	/* for one buffer mode,backup the initial mif phy address */
 	unsigned long phy_y_addr_bak;
 	unsigned long phy_c_addr_bak;
+	/* the v4l2 input that fills this buffer */
+	unsigned int v4l2_input;
+	/* its frame did not start with its own address and source */
+	bool v4l2_unlanded;
 };
 
 struct vf_pool {
