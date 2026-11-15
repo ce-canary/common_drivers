@@ -1199,6 +1199,8 @@ void vdin_v4l2_release_inputs(struct vdin_dev_s *devp, unsigned int mask)
 		return;
 	devp->vdin_v4l2.held &= ~mask;
 	devp->vdin_v4l2.pending &= ~mask;
+	devp->vdin_v4l2.last_blank &= ~mask;
+	devp->vdin_v4l2.no_signal &= ~mask;
 	if (fe->dec_ops->tap_release(fe, mask))
 		return;
 	if (devp->vdin_v4l2.sched_field)
@@ -2461,6 +2463,8 @@ int start_tvin_service(int no, struct vdin_parm_s  *para)
 	}
 
 	if (devp->parm.port != TVIN_PORT_VIU1 || viu_hw_irq != 0) {
+		/* vdin has no clear for a go_field edge latched before the enable */
+		irq_set_irqchip_state(devp->irq, IRQCHIP_STATE_PENDING, false);
 		if (!(devp->flags & VDIN_FLAG_ISR_REQ)) {
 #ifndef CONFIG_AMLOGIC_ZAPPER_CUT
 			ret = request_irq(devp->irq, vdin_v4l2_isr, IRQF_SHARED,
@@ -3386,16 +3390,6 @@ static bool vdin_is_input_valid(struct vdin_dev_s *devp)
 	return true;
 }
 
-/* a blank input reports no lines, whatever the cut, the scaling or the field */
-static bool vdin_is_v4l2_input_blank(struct vdin_dev_s *devp)
-{
-	if (!IS_LOOPBACK_SRC(devp->parm.port) || devp->work_mode != VDIN_WORK_MD_V4L)
-		return false;
-
-	return vdin_get_active_h(devp) <= devp->vdin_input_data_threshold ||
-	       vdin_get_active_v(devp) <= devp->vdin_input_data_threshold;
-}
-
 static bool vdin_isneed_pcs_reset(struct vdin_dev_s *devp)
 {
 	struct tvin_state_machine_ops_s *sm_ops = NULL;
@@ -4181,9 +4175,8 @@ irqreturn_t vdin_v4l2_isr(int irq, void *dev_id)
 	int ret = 0;
 	unsigned int offset;
 	unsigned int protect_mode;
-	bool blank;
+	bool blank, lost;
 	unsigned int input, mask;
-	bool turns;
 
 	if (!devp)
 		return IRQ_HANDLED;
@@ -4226,23 +4219,60 @@ irqreturn_t vdin_v4l2_isr(int irq, void *dev_id)
 		goto irq_handled;
 	}
 
-	/* with turns the frame is recycled and the turn passes, so a blank tap
-	 * does not hold the others
-	 */
-	turns = devp->vdin_v4l2.sched_armed > 1 || devp->vdin_v4l2.pend_num;
-	blank = vdin_is_v4l2_input_blank(devp);
-	if ((!vdin_is_input_valid(devp) &&
-	     (devp->vdin_function_sel & VDIN_NOT_DATA_INPUT_DROP)) || blank) {
+	/* the shadows describe no frame of this stream before one began */
+	if (IS_LOOPBACK_SRC(devp->parm.port) && devp->work_mode == VDIN_WORK_MD_V4L &&
+	    devp->curr_wr_vfe) {
+		/* a blank input reports no lines, whatever the cut, the scaling or
+		 * the field
+		 */
+		blank = vdin_get_active_h(devp) <= devp->vdin_input_data_threshold ||
+			vdin_get_active_v(devp) <= devp->vdin_input_data_threshold;
+		/* the frame that just ended; a table that came late has none */
+		vfe = devp->last_wr_vfe ? devp->last_wr_vfe : devp->curr_wr_vfe;
+		mask = BIT(vfe->v4l2_input);
+		if (!vfe->v4l2_unlanded &&
+		    (!devp->v4l2_one_field || (devp->irq_cnt & 1))) {
+			/* the first frame after a gap may be partial */
+			if ((blank || (devp->vdin_v4l2.last_blank & mask)) && devp->last_wr_vfe) {
+				devp->last_wr_vfe->flag |= VF_FLAG_NEED_DROP;
+				vdin_drop_frame_info(devp, "blank or partial input");
+			}
+			/* at most one judged read per start can hold a stale or partial
+			 * latch, so no signal takes two blank reads in a row
+			 */
+			lost = blank && (devp->vdin_v4l2.last_blank & mask);
+			if (lost || (devp->vdin_v4l2.no_signal & mask)) {
+				struct v4l2_event ev = {
+					.type = V4L2_EVENT_SOURCE_CHANGE,
+					.id = vfe->v4l2_input,
+					.u.src_change.changes = V4L2_EVENT_SRC_CH_RESOLUTION,
+				};
+
+				/* ENUMINPUT after the event reads the new state */
+				if (lost)
+					devp->vdin_v4l2.no_signal |= mask;
+				else
+					devp->vdin_v4l2.no_signal &= ~mask;
+				v4l2_event_queue(&devp->video_dev, &ev);
+			}
+			if (blank)
+				devp->vdin_v4l2.last_blank |= mask;
+			else
+				devp->vdin_v4l2.last_blank &= ~mask;
+		} else if (blank) {
+			/* no client gets this one, but curr_wr_vfe holds the
+			 * frame after it
+			 */
+			devp->vdin_v4l2.last_blank |= BIT(devp->curr_wr_vfe->v4l2_input);
+		}
+	}
+	if (!vdin_is_input_valid(devp) &&
+		(devp->vdin_function_sel & VDIN_NOT_DATA_INPUT_DROP)) {
 		devp->vdin_irq_flag = VDIN_IRQ_FLG_FAKE_IRQ;
 		vdin_drop_frame_info(devp, "no data input");
 		if (vdin_dbg_en & 0x10)
 			devp->frame_drop_num = 6;
-		if (!turns) {
-			/* the frame held across the gap is not checked, so it is not put */
-			if (blank)
-				devp->chg_drop_frame_cnt = 1;
-			goto irq_handled;
-		}
+		goto irq_handled;
 	}
 
 	/* protect mem will fail sometimes due to no res from tee module */
