@@ -611,11 +611,13 @@ enum v4l2_ext_adc_calibration_type {
 	(V4L2_CID_USER_EXT_CAPTURE_BASE + 8)
 
 /* A compound control set with VIDIOC_S_EXT_CTRLS: the stream reads
- * inputs[0..count-1] in turn, one per frame; width and height are 0 or the
- * S_FMT size. Set on a running stream, the list starts at the next frame,
- * and the inputs it left are given back once its first frame has landed.
- * Each DONE buffer carries in its timecode the input that filled it in
- * userbits[0] and the entries of its list in userbits[1].
+ * inputs[0..count-1] in turn, one per frame, at width x height; 0 x 0 is
+ * the S_FMT size. Set on a running stream, the list and its size start at
+ * the next frame, and the inputs it left are given back once its first
+ * frame has landed. Each DONE buffer carries in its timecode the input that
+ * filled it in userbits[0] and the entries of its list in userbits[1]. Its
+ * width is in frames (low byte) and seconds (high byte), its height in
+ * minutes and hours.
  */
 #define V4L2_CID_EXT_CAPTURE_INPUT_SCHEDULE                                    \
 	(V4L2_CID_USER_EXT_CAPTURE_BASE + 9)
