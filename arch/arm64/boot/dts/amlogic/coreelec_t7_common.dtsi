@@ -330,4 +330,5 @@
 		    0x0000a006 0x0000a008 0x0000a009>;
 	/* VPP_WR_BAK_CTRL selects a tap for each of two channels */
 	wb_channels = <2>;
+	/delete-property/ vdin_function_sel;
 };
