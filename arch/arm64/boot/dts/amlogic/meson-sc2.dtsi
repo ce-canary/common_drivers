@@ -1619,6 +1619,8 @@
 		power-domain-names = "pwrc-vdec",
 			"pwrc-hcodec",
 			"pwrc-hevc";
+		resets = <&reset RESET_BRG_VDEC_PIPL0>;
+		reset-names = "vdec_dmc_pipel";
 	};
 
 	vcodec_dec {

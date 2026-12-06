@@ -1240,6 +1240,8 @@
 			<&pwrdm PDID_S6_DOS_HEVC>;
 		power-domain-names = "pwrc-vdec",
 			"pwrc-hevc";
+		resets = <&reset RESET_BRG_VDEC_PIPEL>;
+		reset-names = "vdec_dmc_pipel";
 	};
 
 	vcodec_dec {
