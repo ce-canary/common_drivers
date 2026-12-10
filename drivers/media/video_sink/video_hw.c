@@ -6540,10 +6540,19 @@ void vd_scaler_setting(struct video_layer_s *layer,
 		return;
 
 	if (layer_id == 0) {
-		if  (setting->vsr_safa_support)
+		if  (setting->vsr_safa_support) {
+			if (!setting->sc_v_enable) {
+				u32 vsize = min(setting->vsr.vsr_top.vsize_in,
+						setting->vsr.vsr_top.vsize_out);
+
+				setting->vsr.vsr_top.vsize_in = vsize;
+				setting->vsr.vsr_top.vsize_out = vsize;
+				setting->vsr.vsr_safa.prev_en = 0;
+			}
 			set_vsr_scaler(&setting->vsr);
-		else
+		} else {
 			vd1_scaler_setting(layer, setting);
+		}
 	} else {
 		vdx_scaler_setting(layer, setting);
 	}
