@@ -5845,13 +5845,17 @@ void switch_3d_view_per_vsync(struct video_layer_s *layer)
 	if ((process_3d_type & MODE_3D_OUT_TB) ||
 	    (process_3d_type & MODE_3D_OUT_LR) ||
 	    is_3d_fp_output(process_3d_type)) {
+		/* mvc reads picture 0 on both: vd2 canvas0 holds the right eye */
+		/* and picture 1 is empty outside frame packing */
+		u32 pic1_psel = (dispbuf->type & VIDTYPE_MVC) ? 0 : 0x4000000;
+
 		if (cur_frame_par->vpp_2pic_mode & VPP_PIC1_FIRST) {
 			cur_dev->rdma_func[vpp_index].rdma_wr
 				(vd_mif_reg->vd_if0_luma_psel,
-				0x4000000);
+				pic1_psel);
 			cur_dev->rdma_func[vpp_index].rdma_wr
 				(vd_mif_reg->vd_if0_chroma_psel,
-				0x4000000);
+				pic1_psel);
 			cur_dev->rdma_func[vpp_index].rdma_wr
 				(vd2_mif_reg->vd_if0_luma_psel, 0);
 			cur_dev->rdma_func[vpp_index].rdma_wr
@@ -5863,10 +5867,10 @@ void switch_3d_view_per_vsync(struct video_layer_s *layer)
 				(vd_mif_reg->vd_if0_chroma_psel, 0);
 			cur_dev->rdma_func[vpp_index].rdma_wr
 				(vd2_mif_reg->vd_if0_luma_psel,
-				0x4000000);
+				pic1_psel);
 			cur_dev->rdma_func[vpp_index].rdma_wr
 				(vd2_mif_reg->vd_if0_chroma_psel,
-				0x4000000);
+				pic1_psel);
 		}
 	}
 
