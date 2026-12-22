@@ -32,45 +32,25 @@
  * When VCO outputs 6.0 GHz, if VCO unlock with default v1
  * steps, then need reset with v2 or v3
  */
-static bool set_hpll_hclk_v1(u32 m, u32 frac_val)
+static bool set_hpll_hclk_v1(u32 m, u32 frac_val, u32 div)
 {
 	int ret = 0;
-	struct hdmitx_dev *hdev = get_hdmitx21_device();
-	struct hdmi_format_para *para = &hdev->tx_comm.fmt_para;
 
 	hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x0b3a0400 | (m & 0xff));
 	hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x3, 28, 2);
 	hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, frac_val);
 	hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
 
-	if (frac_val == 0x8168) {
-		if ((para->vic == HDMI_96_3840x2160p50_16x9 ||
-		     para->vic == HDMI_97_3840x2160p60_16x9 ||
-		     para->vic == HDMI_106_3840x2160p50_64x27 ||
-		     para->vic == HDMI_107_3840x2160p60_64x27 ||
-		     para->vic == HDMI_101_4096x2160p50_256x135 ||
-		     para->vic == HDMI_102_4096x2160p60_256x135) &&
-		     para->cs != HDMI_COLORSPACE_YUV420) {
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x6a685c00);
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x11551293);
-		} else {
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x6a685c00);
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x44331290);
-		}
+	/* div 1 is the 5.94Gbps link */
+	if (div == 1) {
+		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x6a685c00);
+		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x11551293);
+	} else if (frac_val == 0x8168) {
+		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x6a685c00);
+		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x44331290);
 	} else {
-		if ((para->vic == HDMI_96_3840x2160p50_16x9 ||
-		     para->vic == HDMI_97_3840x2160p60_16x9 ||
-		     para->vic == HDMI_106_3840x2160p50_64x27 ||
-		     para->vic == HDMI_107_3840x2160p60_64x27 ||
-		     para->vic == HDMI_101_4096x2160p50_256x135 ||
-		     para->vic == HDMI_102_4096x2160p60_256x135) &&
-		     para->cs != HDMI_COLORSPACE_YUV420) {
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x6a685c00);
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x11551293);
-		} else {
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x6a68dc00);
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x65771290);
-		}
+		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x6a68dc00);
+		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x65771290);
 	}
 	hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x3927200a);
 	hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x56540000);
@@ -119,243 +99,36 @@ static bool set_hpll_hclk_v3(u32 m, u32 frac_val)
 	return ret; /* return hpll locked status */
 }
 
-void set21_t7_hpll_clk_out(u32 frac_rate, u32 clk)
+void set21_t7_hpll_clk_out(u32 m, u32 frac, u32 div)
 {
-	switch (clk) {
-	case 5940000:
-		if (set_hpll_hclk_v1(0xf7, frac_rate ? 0x8168 : 0x10000))
-			break;
+	/* 5.94GHz, m counts 24MHz steps */
+	if (m == 0xf7) {
+		if (set_hpll_hclk_v1(m, frac, div))
+			return;
 		if (set_hpll_hclk_v2(0x7b, 0x18000))
-			break;
-		if (set_hpll_hclk_v3(0xf7, 0x10000))
-			break;
-		break;
-	case 5600000:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b0004e9);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x0000aaab);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x4a691c00);/*test*/
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x33771290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x3927000a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x50540000);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 5405400:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b0004e1);
-		if (frac_rate)
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x00000000);
-		else
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x00007333);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x4a691c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x33771290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x3927000a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x50540000);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 5400000:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b0004e1);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x4a691c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x33771290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x3927000a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x50540000);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 5035000:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b0004d1);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x00019555);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x6a685c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x43231290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x2927200a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x56540028);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 4897000:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b0004cc);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x0000d560);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x6a685c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x43231290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x2927200a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x56540028);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 4455000:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b0004b9);
-		if (frac_rate)
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x0000e10e);
-		else
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x00014000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x6a685c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x43231290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x2927200a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x56540028);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 4324320:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b0004b4);
-		if (frac_rate)
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x00000000);
-		else
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x00005c29);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x4a691c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x33771290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x3927000a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x50540000);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 4320000:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b0004b4);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x4a691c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x33771290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x3927000a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x50540000);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 4115866:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b0004ab);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x0000fd22);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x4a691c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x33771290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x3927000a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x50540000);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 4028000:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b0004a7);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x0001aa80);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x4a691c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x33771290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x3927000a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x50540000);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 3712500:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b00049a);
-		if (frac_rate)
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x000110e1);
-		else
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x00016000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x6a685c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x43231290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x2927200a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x56540028);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 3450000:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b00048f);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x00018000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x4a691c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x33771290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x3927000a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x50540000);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 3243240:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b000487);
-		if (frac_rate)
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x00000000);
-		else
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x0000451f);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x4a691c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x33771290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x3927000a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x50540000);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 3240000:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b000487);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x4a691c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x33771290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x3927000a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x50540000);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 3197500:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b000485);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x00007555);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x4a691c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x33771290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x3927000a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x50540000);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 3021000:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b00047d);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x0001c000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x4a691c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x33771290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x3927000a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x50540000);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	case 2970000:
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b00047b);
-		if (frac_rate)
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x000140b4);
-		else
-			hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, 0x00018000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x4a691c00);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x33771290);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x3927000a);
-		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x50540000);
-		hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
-		WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
-		HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
-		break;
-	default:
-		HDMITX_INFO("error hpll clk: %d\n", clk);
-		break;
+			return;
+		set_hpll_hclk_v3(0xf7, 0x10000);
+		return;
 	}
+
+	hd21_write_reg(ANACTRL_HDMIPLL_CTRL0, 0x3b000400 | m);
+	hd21_write_reg(ANACTRL_HDMIPLL_CTRL1, frac);
+	hd21_write_reg(ANACTRL_HDMIPLL_CTRL2, 0x00000000);
+	/* 3.7125GHz and 4.455GHz to 5.04GHz have their own analog setting */
+	if (m == 0x9a || (m >= 0xb9 && m <= 0xd2)) {
+		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x6a685c00);
+		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x43231290);
+		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x2927200a);
+		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x56540028);
+	} else {
+		hd21_write_reg(ANACTRL_HDMIPLL_CTRL3, 0x4a691c00);
+		hd21_write_reg(ANACTRL_HDMIPLL_CTRL4, 0x33771290);
+		hd21_write_reg(ANACTRL_HDMIPLL_CTRL5, 0x3927000a);
+		hd21_write_reg(ANACTRL_HDMIPLL_CTRL6, 0x50540000);
+	}
+	hd21_set_reg_bits(ANACTRL_HDMIPLL_CTRL0, 0x0, 29, 1);
+	WAIT_FOR_PLL_LOCKED(ANACTRL_HDMIPLL_CTRL0);
+	HDMITX_INFO("HPLL: 0x%x\n", hd21_read_reg(ANACTRL_HDMIPLL_CTRL0));
 }
 #endif
 

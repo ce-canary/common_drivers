@@ -356,6 +356,7 @@ void hdmitx_mode_print_hdmi_timing(const struct hdmi_timing *timing);
 void hdmitx_mode_print_all_mode_table(void);
 
 int hdmi_timing_vrefresh(const struct hdmi_timing *t);
+bool hdmitx_mode_have_alternate_clock(const struct hdmi_timing *t);
 
 /**
  * This function try to update hdmi_timing to alternate fraction_mode or not.

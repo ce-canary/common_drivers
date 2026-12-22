@@ -155,19 +155,23 @@ void hdmitx21_set_hdcp_pclk(struct hdmitx_dev *hdev)
 	hd21_set_reg_bits(CLKCTRL_SYS_CLK_EN0_REG2, 1, 3, 1);
 }
 
-static void set_hpll_clk_out(u32 clk)
+static void set_hpll_clk_out(u64 vco, u32 div)
 {
 	struct hdmitx_dev *hdev = get_hdmitx21_device();
+	/* the multiplier of the 24MHz reference with 17 fraction bits */
+	u32 val = DIV_ROUND_CLOSEST_ULL(vco << 17, 24000000);
+	u32 m = val >> 17;
+	u32 frac = val & 0x1ffff;
 
-	HDMITX_INFO("config HPLL = %d frac_rate = %d\n", clk, frac_rate);
+	HDMITX_INFO("config HPLL = %lluHz frac_rate = %d\n", vco, frac_rate);
 
 	switch (hdev->tx_hw.chip_data->chip_type) {
 	case MESON_CPU_ID_S1A:
-		set21_s1a_hpll_clk_out(frac_rate, clk);
+		set21_s1a_hpll_clk_out(m, frac);
 		break;
 #ifndef CONFIG_AMLOGIC_ZAPPER_CUT
 	case MESON_CPU_ID_T7:
-		set21_t7_hpll_clk_out(frac_rate, clk);
+		set21_t7_hpll_clk_out(m, frac, div);
 		break;
 #endif
 	default:
@@ -558,327 +562,6 @@ static void set_hdmitx_pixel_div(struct hdmitx_dev *hdev, u32 div)
 	hd21_set_reg_bits(CLKCTRL_VID_CLK0_CTRL2, 1, 5, 1);
 }
 
-/* mode hpll_clk_out od1 od2(PHY) od3
- * vid_pll_div vid_clk_div hdmi_tx_pixel_div encp_div enci_div
- */
-static struct hw_enc_clk_val_group setting_enc_clk_val_24[] = {
-	{{HDMI_7_720x480i60_16x9,
-	  HDMI_6_720x480i60_4x3,
-	  HDMI_3_720x480p60_16x9,
-	  HDMI_2_720x480p60_4x3,
-	  HDMI_VIC_END},
-		4324320, 4, 4, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	/* 50Hz SD: integer VCO, the 60Hz VCO above would give 50.05Hz */
-	{{HDMI_22_720x576i50_16x9,
-	  HDMI_21_720x576i50_4x3,
-	  HDMI_18_720x576p50_16x9,
-	  HDMI_17_720x576p50_4x3,
-	  HDMI_VIC_END},
-		4320000, 4, 4, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	/* 2x pixel repetition, 54MHz */
-	{{HDMI_14_1440x480p60_4x3,
-	  HDMI_15_1440x480p60_16x9,
-	  HDMI_VIC_END},
-		4324320, 4, 2, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	{{HDMI_29_1440x576p_4x3,
-	  HDMI_30_1440x576p_16x9,
-	  HDMI_VIC_END},
-		4320000, 4, 2, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	/* 4x pixel repetition, 108MHz */
-	{{HDMI_35_2880x480p60_4x3,
-	  HDMI_36_2880x480p60_16x9,
-	  HDMI_VIC_END},
-		4324320, 4, 1, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	{{HDMI_37_2880x576p50_4x3,
-	  HDMI_38_2880x576p50_16x9,
-	  HDMI_VIC_END},
-		4320000, 4, 1, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	{{HDMI_19_1280x720p50_16x9,
-	  HDMI_4_1280x720p60_16x9,
-	  HDMI_5_1920x1080i60_16x9,
-	  HDMI_20_1920x1080i50_16x9,
-	  HDMI_VIC_END},
-		5940000, 4, 2, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	{{HDMI_16_1920x1080p60_16x9,
-	  HDMI_31_1920x1080p50_16x9,
-	  HDMI_VIC_END},
-		5940000, 4, 1, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	{{HDMI_34_1920x1080p30_16x9,
-	  HDMI_32_1920x1080p24_16x9,
-	  HDMI_33_1920x1080p25_16x9,
-	  HDMI_VIC_END},
-		5940000, 4, 2, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	{{HDMI_89_2560x1080p50_64x27,
-	  HDMI_VIC_END},
-		3712500, 2, 1, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	{{HDMI_90_2560x1080p60_64x27,
-	  HDMI_VIC_END},
-		3960000, 1, 2, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	{{HDMI_95_3840x2160p30_16x9,
-	  HDMI_94_3840x2160p25_16x9,
-	  HDMI_93_3840x2160p24_16x9,
-	  HDMI_63_1920x1080p120_16x9,
-	  HDMI_98_4096x2160p24_256x135,
-	  HDMI_99_4096x2160p25_256x135,
-	  HDMI_100_4096x2160p30_256x135,
-	  HDMI_VIC_END},
-		5940000, 2, 1, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	{{HDMI_97_3840x2160p60_16x9,
-	  HDMI_96_3840x2160p50_16x9,
-	  HDMI_102_4096x2160p60_256x135,
-	  HDMI_101_4096x2160p50_256x135,
-	  HDMI_VIC_END},
-		5940000, 1, 1, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	{{HDMI_VIC_FAKE,
-	  HDMI_VIC_END},
-		3450000, 1, 2, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	/* pll setting for VESA modes */
-	{{HDMIV_640x480p60hz, /* 4.028G / 16 = 251.75M */
-	  HDMI_VIC_END},
-		4028000, 4, 4, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_800x480p60hz,
-	  HDMI_VIC_END},
-		4761600, 4, 4, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_800x600p60hz,
-	  HDMI_VIC_END},
-		3200000, 4, 2, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_852x480p60hz,
-	   HDMIV_854x480p60hz,
-	  HDMI_VIC_END},
-		4838400, 4, 4, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_1024x600p60hz,
-	  HDMI_VIC_END},
-		4115866, 4, 2, 1, VID_PLL_DIV_5, 1, 2, 2, 1, 1},
-	{{HDMIV_1024x768p60hz,
-	  HDMI_VIC_END},
-		5200000, 4, 2, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_1280x768p60hz,
-	  HDMI_VIC_END},
-		3180000, 4, 1, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_1280x800p60hz,
-	  HDMI_VIC_END},
-		5680000, 4, 2, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_1152x864p75hz,
-	  HDMIV_1280x960p60hz,
-	  HDMIV_1280x1024p60hz,
-	  HDMIV_1600x900p60hz,
-	  HDMI_VIC_END},
-		4320000, 4, 1, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_1600x1200p60hz,
-	  HDMI_VIC_END},
-		3240000, 2, 1, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_1360x768p60hz,
-	  HDMIV_1366x768p60hz,
-	  HDMI_VIC_END},
-		3420000, 4, 1, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_1400x1050p60hz,
-	  HDMI_VIC_END},
-		4870000, 4, 1, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_1440x900p60hz,
-	  HDMI_VIC_END},
-		4260000, 4, 1, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_1440x2560p60hz,
-	  HDMI_VIC_END},
-		4897000, 2, 1, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_1680x1050p60hz,
-	  HDMI_VIC_END},
-		5850000, 4, 1, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_1920x1200p60hz,
-	  HDMI_VIC_END},
-		3865000, 2, 1, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_2160x1200p90hz,
-	  HDMI_VIC_END},
-		5371100, 1, 2, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	{{HDMIV_2560x1600p60hz,
-	  HDMI_VIC_END},
-		3485000, 1, 1, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_3440x1440p60hz,
-	  HDMI_VIC_END},
-		3197500, 1, 1, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMIV_2400x1200p90hz,
-	  HDMI_VIC_END},
-		5600000, 2, 1, 1, VID_PLL_DIV_5, 2, 1, 1, 1, 1},
-	{{HDMI_1_640x480p60_4x3,
-	  HDMI_VIC_END},
-		4028000, 4, 4, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-};
-
-/* For colordepth 10bits */
-static struct hw_enc_clk_val_group setting_enc_clk_val_30[] = {
-	{{HDMI_7_720x480i60_16x9,
-	  HDMI_6_720x480i60_4x3,
-	  HDMI_3_720x480p60_16x9,
-	  HDMI_2_720x480p60_4x3,
-	  HDMI_VIC_END},
-		5405400, 4, 4, 2, VID_PLL_DIV_6p25, 1, 1, 1, 1, 1},
-	/* 50Hz SD: integer VCO, the 60Hz VCO above would give 50.05Hz */
-	{{HDMI_22_720x576i50_16x9,
-	  HDMI_21_720x576i50_4x3,
-	  HDMI_18_720x576p50_16x9,
-	  HDMI_17_720x576p50_4x3,
-	  HDMI_VIC_END},
-		5400000, 4, 4, 2, VID_PLL_DIV_6p25, 1, 1, 1, 1, 1},
-	/* 2x pixel repetition, 54MHz */
-	{{HDMI_14_1440x480p60_4x3,
-	  HDMI_15_1440x480p60_16x9,
-	  HDMI_VIC_END},
-		5405400, 4, 2, 2, VID_PLL_DIV_6p25, 1, 1, 1, 1, 1},
-	{{HDMI_29_1440x576p_4x3,
-	  HDMI_30_1440x576p_16x9,
-	  HDMI_VIC_END},
-		5400000, 4, 2, 2, VID_PLL_DIV_6p25, 1, 1, 1, 1, 1},
-	/* 4x pixel repetition, 108MHz */
-	{{HDMI_35_2880x480p60_4x3,
-	  HDMI_36_2880x480p60_16x9,
-	  HDMI_VIC_END},
-		5405400, 4, 1, 2, VID_PLL_DIV_6p25, 1, 1, 1, 1, 1},
-	{{HDMI_37_2880x576p50_4x3,
-	  HDMI_38_2880x576p50_16x9,
-	  HDMI_VIC_END},
-		5400000, 4, 1, 2, VID_PLL_DIV_6p25, 1, 1, 1, 1, 1},
-	{{HDMI_19_1280x720p50_16x9,
-	  HDMI_4_1280x720p60_16x9,
-	  HDMI_5_1920x1080i60_16x9,
-	  HDMI_20_1920x1080i50_16x9,
-	  HDMI_VIC_END},
-		3712500, 4, 1, 2, VID_PLL_DIV_6p25, 1, 1, 1, 1, 1},
-	{{HDMI_16_1920x1080p60_16x9,
-	  HDMI_31_1920x1080p50_16x9,
-	  HDMI_VIC_END},
-		3712500, 2, 1, 2, VID_PLL_DIV_6p25, 1, 1, 1, 1, 1},
-	{{HDMI_34_1920x1080p30_16x9,
-	  HDMI_32_1920x1080p24_16x9,
-	  HDMI_33_1920x1080p25_16x9,
-	  HDMI_VIC_END},
-		3712500, 2, 2, 2, VID_PLL_DIV_6p25, 1, 1, 1, 1, 1},
-	{{HDMI_89_2560x1080p50_64x27,
-	  HDMI_VIC_END},
-		4640625, 2, 1, 2, VID_PLL_DIV_6p25, 1, 1, 1, 1, 1},
-	{{HDMI_90_2560x1080p60_64x27,
-	  HDMI_VIC_END},
-		4950000, 1, 2, 2, VID_PLL_DIV_6p25, 1, 1, 1, 1, 1},
-	{{HDMI_95_3840x2160p30_16x9,
-	  HDMI_94_3840x2160p25_16x9,
-	  HDMI_93_3840x2160p24_16x9,
-	  HDMI_63_1920x1080p120_16x9,
-	  HDMI_98_4096x2160p24_256x135,
-	  HDMI_99_4096x2160p25_256x135,
-	  HDMI_100_4096x2160p30_256x135,
-	  HDMI_VIC_END},
-		3712500, 1, 1, 2, VID_PLL_DIV_6p25, 1, 1, 1, 1, 1},
-	{{HDMI_97_3840x2160p60_16x9,
-	  HDMI_96_3840x2160p50_16x9,
-	  HDMI_102_4096x2160p60_256x135,
-	  HDMI_101_4096x2160p50_256x135,
-	  HDMI_VIC_END},
-		3712500, 1, 1, 2, VID_PLL_DIV_6p25, 1, 1, 1, 1, 1},
-	{{HDMI_1_640x480p60_4x3,
-	  HDMI_VIC_END},
-		5035000, 4, 4, 2, VID_PLL_DIV_6p25, 1, 1, 1, 1, 1},
-	{{HDMI_VIC_FAKE,
-	  HDMI_VIC_END},
-		3450000, 1, 2, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-};
-
-/* For colordepth 12bits */
-static struct hw_enc_clk_val_group setting_enc_clk_val_36[] = {
-	{{HDMI_7_720x480i60_16x9,
-	  HDMI_6_720x480i60_4x3,
-	  HDMI_3_720x480p60_16x9,
-	  HDMI_2_720x480p60_4x3,
-	  HDMI_VIC_END},
-		3243240, 4, 2, 2, VID_PLL_DIV_7p5, 1, 1, 1, 1, 1},
-	/* 50Hz SD: integer VCO, the 60Hz VCO above would give 50.05Hz */
-	{{HDMI_22_720x576i50_16x9,
-	  HDMI_21_720x576i50_4x3,
-	  HDMI_18_720x576p50_16x9,
-	  HDMI_17_720x576p50_4x3,
-	  HDMI_VIC_END},
-		3240000, 4, 2, 2, VID_PLL_DIV_7p5, 1, 1, 1, 1, 1},
-	/* 2x pixel repetition, 54MHz */
-	{{HDMI_14_1440x480p60_4x3,
-	  HDMI_15_1440x480p60_16x9,
-	  HDMI_VIC_END},
-		3243240, 4, 1, 2, VID_PLL_DIV_7p5, 1, 1, 1, 1, 1},
-	{{HDMI_29_1440x576p_4x3,
-	  HDMI_30_1440x576p_16x9,
-	  HDMI_VIC_END},
-		3240000, 4, 1, 2, VID_PLL_DIV_7p5, 1, 1, 1, 1, 1},
-	/* 4x pixel repetition, 108MHz */
-	{{HDMI_35_2880x480p60_4x3,
-	  HDMI_36_2880x480p60_16x9,
-	  HDMI_VIC_END},
-		3243240, 2, 1, 2, VID_PLL_DIV_7p5, 1, 1, 1, 1, 1},
-	{{HDMI_37_2880x576p50_4x3,
-	  HDMI_38_2880x576p50_16x9,
-	  HDMI_VIC_END},
-		3240000, 2, 1, 2, VID_PLL_DIV_7p5, 1, 1, 1, 1, 1},
-	{{HDMI_19_1280x720p50_16x9,
-	  HDMI_4_1280x720p60_16x9,
-	  HDMI_5_1920x1080i60_16x9,
-	  HDMI_20_1920x1080i50_16x9,
-	  HDMI_VIC_END},
-		4455000, 4, 1, 2, VID_PLL_DIV_7p5, 1, 1, 1, 1, 1},
-	{{HDMI_16_1920x1080p60_16x9,
-	  HDMI_31_1920x1080p50_16x9,
-	  HDMI_VIC_END},
-		4455000, 2, 1, 2, VID_PLL_DIV_7p5, 1, 1, 1, 1, 1},
-	{{HDMI_34_1920x1080p30_16x9,
-	  HDMI_32_1920x1080p24_16x9,
-	  HDMI_33_1920x1080p25_16x9,
-	  HDMI_VIC_END},
-		4455000, 2, 2, 2, VID_PLL_DIV_7p5, 1, 1, 1, 1, 1},
-	{{HDMI_89_2560x1080p50_64x27,
-	  HDMI_VIC_END},
-		5568750, 2, 1, 2, VID_PLL_DIV_7p5, 1, 1, 1, 1, 1},
-	{{HDMI_90_2560x1080p60_64x27,
-	  HDMI_VIC_END},
-		5940000, 1, 2, 2, VID_PLL_DIV_7p5, 1, 1, 1, 1, 1},
-	{{HDMI_95_3840x2160p30_16x9,
-	  HDMI_94_3840x2160p25_16x9,
-	  HDMI_93_3840x2160p24_16x9,
-	  HDMI_63_1920x1080p120_16x9,
-	  HDMI_98_4096x2160p24_256x135,
-	  HDMI_99_4096x2160p25_256x135,
-	  HDMI_100_4096x2160p30_256x135,
-	  HDMI_VIC_END},
-		4455000, 1, 1, 2, VID_PLL_DIV_7p5, 1, 1, 1, 1, 1},
-	{{HDMI_102_4096x2160p60_256x135,
-	  HDMI_101_4096x2160p50_256x135,
-	  HDMI_97_3840x2160p60_16x9,
-	  HDMI_96_3840x2160p50_16x9,
-	  HDMI_VIC_END},
-		4455000, 1, 1, 2, VID_PLL_DIV_7p5, 1, 1, 1, 1, 1},
-	{{HDMI_1_640x480p60_4x3,
-	  HDMI_VIC_END},
-		3021000, 2, 4, 2, VID_PLL_DIV_7p5, 1, 1, 1, 1, 1},
-	{{HDMI_VIC_FAKE,
-	  HDMI_VIC_END},
-		3450000, 1, 2, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-};
-
-/* For 3D Frame Packing Clock Setting
- * mode hpll_clk_out od1 od2(PHY) od3
- * vid_pll_div vid_clk_div hdmi_tx_pixel_div encp_div enci_div
- */
-static struct hw_enc_clk_val_group setting_3dfp_enc_clk_val[] = {
-	{{HDMI_16_1920x1080p60_16x9,
-	  HDMI_31_1920x1080p50_16x9,
-	  HDMI_VIC_END},
-		5940000, 2, 1, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	{{HDMI_19_1280x720p50_16x9,
-	  HDMI_4_1280x720p60_16x9,
-	  HDMI_34_1920x1080p30_16x9,
-	  HDMI_32_1920x1080p24_16x9,
-	  HDMI_33_1920x1080p25_16x9,
-	  HDMI_VIC_END},
-		5940000, 2, 2, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-	/* NO 2160p mode*/
-	{{HDMI_VIC_FAKE,
-	  HDMI_VIC_END},
-		3450000, 1, 2, 2, VID_PLL_DIV_5, 1, 1, 1, 1, 1},
-};
-
 #ifndef CONFIG_AMLOGIC_ZAPPER_CUT
 static void set_hdmitx_s5_htx_pll(struct hdmitx_dev *hdev)
 {
@@ -1192,11 +875,11 @@ void set_hdmitx_s6_htx_pll(struct hdmitx_dev *hdev)
 static void set_hdmitx_htx_pll(struct hdmitx_dev *hdev,
 			struct hw_enc_clk_val_group *test_clk)
 {
-	int i = 0;
-	int j = 0;
-	struct hw_enc_clk_val_group *p_enc = NULL;
+	u64 vco;
+	u32 div = 1;
 	struct hdmi_format_para *para = &hdev->tx_comm.fmt_para;
 	enum hdmi_vic vic = para->timing.vic;
+	const struct hdmi_timing *timing = hdmitx_mode_vic_to_hdmi_timing(vic);
 	enum hdmi_colorspace cs = para->cs;
 	enum hdmi_color_depth cd = para->cd;
 #ifndef CONFIG_AMLOGIC_ZAPPER_CUT
@@ -1321,93 +1004,67 @@ static void set_hdmitx_htx_pll(struct hdmitx_dev *hdev,
 	/* YUV 422 always use 24B mode */
 	if (cs == HDMI_COLORSPACE_YUV422)
 		cd = COLORDEPTH_24B;
-	if (hdev->tx_comm.flag_3dfp) {
-		p_enc = &setting_3dfp_enc_clk_val[0];
-		for (j = 0; j < sizeof(setting_3dfp_enc_clk_val)
-			/ sizeof(struct hw_enc_clk_val_group); j++) {
-			for (i = 0; ((i < GROUP_MAX) && (p_enc[j].group[i]
-				!= HDMI_VIC_END)); i++) {
-				if (vic == p_enc[j].group[i])
-					goto next;
-			}
-		}
-		if (j == sizeof(setting_3dfp_enc_clk_val)
-			/ sizeof(struct hw_enc_clk_val_group)) {
-			HDMITX_INFO("Not find VIC = %d for hpll setting\n", vic);
-			return;
-		}
-	} else if (cd == COLORDEPTH_24B) {
-		p_enc = &setting_enc_clk_val_24[0];
-		for (j = 0; j < sizeof(setting_enc_clk_val_24)
-			/ sizeof(struct hw_enc_clk_val_group); j++) {
-			for (i = 0; ((i < GROUP_MAX) && (p_enc[j].group[i]
-				!= HDMI_VIC_END)); i++) {
-				if (vic == p_enc[j].group[i])
-					goto next;
-			}
-		}
-		if (j == sizeof(setting_enc_clk_val_24)
-			/ sizeof(struct hw_enc_clk_val_group)) {
-			HDMITX_INFO("Not find VIC = %d for hpll setting\n", vic);
-			return;
-		}
-	} else if (cd == COLORDEPTH_30B) {
-		p_enc = &setting_enc_clk_val_30[0];
-		for (j = 0; j < sizeof(setting_enc_clk_val_30)
-			/ sizeof(struct hw_enc_clk_val_group); j++) {
-			for (i = 0; ((i < GROUP_MAX) && (p_enc[j].group[i]
-				!= HDMI_VIC_END)); i++) {
-				if (vic == p_enc[j].group[i])
-					goto next;
-			}
-		}
-		if (j == sizeof(setting_enc_clk_val_30) /
-			sizeof(struct hw_enc_clk_val_group)) {
-			HDMITX_INFO("Not find VIC = %d for hpll setting\n", vic);
-			return;
-		}
-	} else if (cd == COLORDEPTH_36B) {
-		p_enc = &setting_enc_clk_val_36[0];
-		for (j = 0; j < sizeof(setting_enc_clk_val_36)
-			/ sizeof(struct hw_enc_clk_val_group); j++) {
-			for (i = 0; ((i < GROUP_MAX) && (p_enc[j].group[i]
-				!= HDMI_VIC_END)); i++) {
-				if (vic == p_enc[j].group[i])
-					goto next;
-			}
-		}
-		if (j == sizeof(setting_enc_clk_val_36) /
-			sizeof(struct hw_enc_clk_val_group)) {
-			HDMITX_INFO("Not find VIC = %d for hpll setting\n", vic);
-			return;
-		}
-	} else {
-		HDMITX_INFO("not support colordepth 48bits\n");
+	if (!timing || cd == COLORDEPTH_48B) {
+		HDMITX_ERROR("no hpll setting for VIC = %d cs %d cd %d\n", vic, cs, cd);
 		return;
 	}
-next:
-	*test_clk = p_enc[j];
-	memcpy(&tmp_clk, &p_enc[j], sizeof(struct hw_enc_clk_val_group));
+	vco = timing->pixel_freq;
+	/* some modes are listed with the 1000/1001 clock, go back to the whole rate */
+	if (hdmitx_mode_have_alternate_clock(timing) && hdmi_timing_vrefresh(timing) % 1000)
+		vco = DIV_ROUND_CLOSEST_ULL(vco * 1001, 1000);
+	/* ten times the tmds clock in Hz */
+	vco *= 10 * 1000;
+	if (hdev->tx_comm.flag_3dfp)
+		vco *= 2;
+	if (cd == COLORDEPTH_36B)
+		vco = vco * 3 / 2;
+	else if (cd == COLORDEPTH_30B)
+		vco = vco * 5 / 4;
+	if (cs == HDMI_COLORSPACE_YUV420)
+		vco /= 2;
+	/* od1 and od2 divide by up to 4 each */
+	for (; vco < MIN_HTXPLL_VCO * 1000ULL && div < 16; div *= 2)
+		vco *= 2;
+	if (vco < MIN_HTXPLL_VCO * 1000ULL || vco >= MAX_HTXPLL_VCO * 1000ULL) {
+		HDMITX_ERROR("no hpll vco for VIC = %d cs %d cd %d\n", vic, cs, cd);
+		return;
+	}
+	if (frac_rate)
+		vco = DIV_ROUND_CLOSEST_ULL(vco * 1000, 1001);
+
+	tmp_clk.hpll_clk_out = div_u64(vco, 1000);
+	tmp_clk.od1 = min(div, 4U);
+	tmp_clk.od2 = div / tmp_clk.od1;
+	tmp_clk.od3 = 2;
+	if (cd == COLORDEPTH_36B)
+		tmp_clk.vid_pll_div = VID_PLL_DIV_7p5;
+	else if (cd == COLORDEPTH_30B)
+		tmp_clk.vid_pll_div = VID_PLL_DIV_6p25;
+	else
+		tmp_clk.vid_pll_div = VID_PLL_DIV_5;
+	tmp_clk.vid_clk_div = 1;
+	tmp_clk.enc_div = 1;
+	tmp_clk.fe_div = 1;
+	tmp_clk.pnx_div = 1;
+	tmp_clk.pixel_div = 1;
 	if (cs == HDMI_COLORSPACE_YUV420) {
 		/* adjust the sub-clock under Y420 */
-		if (cd == COLORDEPTH_24B)
-			tmp_clk.od1 = 2;
 		tmp_clk.od3 = 1;
 		tmp_clk.pnx_div = 2;
 		tmp_clk.pixel_div = 2;
 	}
+	*test_clk = tmp_clk;
 	HDMITX_INFO("hdmitx sub-clock: %d %d %d %d %d %d %d %d %d %d\n",
 		tmp_clk.hpll_clk_out, tmp_clk.od1, tmp_clk.od2, tmp_clk.od3,
 		tmp_clk.vid_pll_div, tmp_clk.vid_clk_div, tmp_clk.enc_div,
 		tmp_clk.fe_div, tmp_clk.pnx_div, tmp_clk.pixel_div);
-	set_hpll_clk_out(tmp_clk.hpll_clk_out);
+	set_hpll_clk_out(vco, div);
 	if (cd == COLORDEPTH_24B && hdev->sspll)
 		set_hpll_sspll(vic);
 	set_hpll_od1(tmp_clk.od1);
 	set_hpll_od2(tmp_clk.od2);
 	set_hpll_od3(tmp_clk.od3);
 	clocks_set_vid_clk_div_for_hdmi(tmp_clk.vid_pll_div);
-	HDMITX_DEBUG("j = %d  vid_clk_div = %d\n", j, tmp_clk.vid_clk_div);
 	set_vid_clk_div(hdev, tmp_clk.vid_clk_div);
 	set_hdmitx_enc_div(hdev, tmp_clk.enc_div);
 	set_hdmitx_fe_div(hdev, tmp_clk.fe_div);
@@ -1670,8 +1327,6 @@ static bool test_pixel_clk(struct hdmitx_dev *hdev, const struct hw_enc_clk_val_
 
 	/* calculate the pixel_clk firstly */
 	calc_pixel_clk = t->hpll_clk_out;
-	if (frac_rate)
-		calc_pixel_clk = calc_pixel_clk - calc_pixel_clk / 1001;
 	calc_pixel_clk /= (t->od1 > 0) ? t->od1 : 1;
 	calc_pixel_clk /= (t->od2 > 0) ? t->od2 : 1;
 	calc_pixel_clk /= (t->od3 > 0) ? t->od3 : 1;
@@ -1757,7 +1412,6 @@ void hdmitx21_set_clk(struct hdmitx_dev *hdev)
 		/* set the clock and test the pixel clock */
 		for (i = 0; i < SET_CLK_MAX_TIMES; i++) {
 			set_hdmitx_htx_pll(hdev, &test_clks);
-			//set21_t7_hpll_clk_out(frac_rate, 5940000); /* TODO, for t7 */
 			if (test_pixel_clk(hdev, &test_clks))
 				break;
 		}
