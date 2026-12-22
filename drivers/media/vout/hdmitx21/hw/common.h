@@ -93,9 +93,7 @@ void hdmitx21_n_reset_reg_bit(u32 addr, u32 bit_nr);
 #define VID_PLL_DIV_3p25   15
 #define VID_PLL_DIV_10     16
 
-#define GROUP_MAX	10
 struct hw_enc_clk_val_group {
-	enum hdmi_vic group[GROUP_MAX];
 	u32 hpll_clk_out; /* Unit: kHz */
 	u32 od1;
 	u32 od2; /* HDMI_CLK_TODIG */
@@ -166,15 +164,15 @@ void hdmitx21_sys_reset_s7d(void);
 
 void hdmitx21_debugfs_init(void);
 
-void set21_t7_hpll_clk_out(u32 frac_rate, u32 clk);
+void set21_t7_hpll_clk_out(u32 m, u32 frac, u32 div);
 void hdmitx_t7_clock_gate_ctrl(bool en);
 void set21_s5_htxpll_clk_out(u32 clk, u32 div);
 void set21_s7d_htxpll_clk_out(u32 clk, u32 div);
 void set_hdmitx_s7d_htx_pll(struct hdmitx_dev *hdev);
-void set21_s1a_hpll_clk_out(u32 frac_rate, u32 clk);
+void set21_s1a_hpll_clk_out(u32 m, u32 frac);
 void hdmitx_s1a_clock_gate_ctrl(bool en);
 void set21_s6_htxpll_clk_out(u32 clk, u32 div);
-void set21_s1a_hpll_clk_out(u32 frac_rate, u32 clk);
+void set21_s1a_hpll_clk_out(u32 m, u32 frac);
 void set_hdmitx_s6_htx_pll(struct hdmitx_dev *hdev);
 void s1a_reset_div_clk(struct hdmitx_dev *hdev);
 void set21_s7_htxpll_clk_out(u32 clk, u32 div);
