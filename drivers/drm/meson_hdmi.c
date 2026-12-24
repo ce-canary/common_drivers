@@ -1149,6 +1149,7 @@ static void am_hdmitx_connector_destroy(struct drm_connector *connector)
 int meson_hdmitx_atomic_check(struct drm_connector *connector,
 	struct drm_atomic_state *state)
 {
+	struct hdmitx_common *common = am_hdmi_info.hdmitx_dev->hdmitx_common;
 	struct am_hdmitx_connector_state *new_hdmitx_state, *old_hdmitx_state;
 	struct drm_crtc_state *new_crtc_state = NULL;
 	unsigned int hdmitx_content_type = hdmitx_common_get_contenttypes();
@@ -1209,6 +1210,27 @@ int meson_hdmitx_atomic_check(struct drm_connector *connector,
 		if (new_hdmitx_state->frac_rate_policy !=
 				old_hdmitx_state->frac_rate_policy) {
 			new_crtc_state->mode_changed = true;
+		}
+	}
+
+	/*
+	 * Only a modeset sends other attrs. Flag it without allow_modeset too,
+	 * so that a test commit gets the answer.
+	 */
+	if (new_crtc_state && new_crtc_state->active &&
+	    !drm_atomic_crtc_needs_modeset(new_crtc_state) &&
+	    !new_hdmitx_state->color_force &&
+	    !strstr(new_crtc_state->adjusted_mode.name, "dummy") &&
+	    hdmitx_get_hpd_state(common)) {
+		struct hdmitx_color_attr *old_attr = &old_hdmitx_state->color_attr_para;
+		struct hdmitx_color_attr attr = *old_attr;
+
+		meson_hdmitx_decide_color_attr(common, meson_crtc_state, &attr,
+					       new_hdmitx_state->hcs.state_sequence_id);
+		if (attr.colorformat != old_attr->colorformat ||
+		    attr.bitdepth != old_attr->bitdepth) {
+			new_crtc_state->mode_changed = true;
+			meson_crtc_state->attr_changed = true;
 		}
 	}
 
@@ -2177,8 +2199,13 @@ static int meson_hdmitx_encoder_atomic_check(struct drm_encoder *encoder,
 		hdmitx_state->frac_rate_policy = common->frac_rate_policy;
 	}
 
-	meson_hdmitx_decide_color_attr(common, meson_crtc_state,
-				       attr, sequence_id);
+	/* without a modeset the state keeps the attrs of the link */
+	if (drm_atomic_crtc_needs_modeset(crtc_state))
+		meson_hdmitx_decide_color_attr(common, meson_crtc_state,
+					       attr, sequence_id);
+	else
+		*attr = to_am_hdmitx_connector_state(drm_atomic_get_old_connector_state
+			(conn_state->state, conn_state->connector))->color_attr_para;
 
 	build_hdmitx_attr_str(attr_str, attr->colorformat, attr->bitdepth);
 
