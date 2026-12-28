@@ -76,10 +76,10 @@ void vdin_wrmif2_enable(struct vdin_dev_s *devp, u32 en, unsigned int rdma_enabl
 				DIRECT_DONE_CLR_BIT, DIRECT_DONE_CLR_WID);
 		/*write mif2 int*/
 		if (en)
-			wr_bits(0, VDIN_TOP_DOUBLE_CTRL, 0x3,
+			vdin_top_wr_bits(VDIN_TOP_DOUBLE_CTRL, 0x3,
 				VDIN1_INT_MASK_BIT, 3);
 		else
-			wr_bits(0, VDIN_TOP_DOUBLE_CTRL, 0x7,
+			vdin_top_wr_bits(VDIN_TOP_DOUBLE_CTRL, 0x7,
 				VDIN1_INT_MASK_BIT, 3);
 
 		if (en)
@@ -111,9 +111,9 @@ void vdin_wrmif2_initial(struct vdin_dev_s *devp)
 		return;
 
 	/* vdin2 mif sel t7 vdin1 normal is meta data*/
-	wr_bits(offset, VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN1_NOR, MIF2_OUT_SEL_BIT,
+	vdin_top_wr_bits(VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN1_NOR, MIF2_OUT_SEL_BIT,
 		VDIN_REORDER_SEL_WID);
-	wr_bits(offset, VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN1_SML, MIF1_OUT_SEL_BIT,
+	vdin_top_wr_bits(VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN1_SML, MIF1_OUT_SEL_BIT,
 		VDIN_REORDER_SEL_WID);
 
 	/* scope */

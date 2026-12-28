@@ -134,10 +134,10 @@ void vdin_write_mif_or_afbce_init(struct vdin_dev_s *devp)
 		W_VCBUS_BIT(AFBCE_ENABLE, 0, AFBCE_EN_BIT, AFBCE_EN_WID);
 
 		if (cpu_after_eq(MESON_CPU_MAJOR_ID_TM2)) {
-			W_VCBUS_BIT(VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN0_NOR,
-				    MIF0_OUT_SEL_BIT, VDIN_REORDER_SEL_WID);
-			W_VCBUS_BIT(VDIN_TOP_DOUBLE_CTRL, WR_SEL_DIS,
-				    AFBCE_OUT_SEL_BIT, VDIN_REORDER_SEL_WID);
+			vdin_top_wr_bits(VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN0_NOR,
+				MIF0_OUT_SEL_BIT, VDIN_REORDER_SEL_WID);
+			vdin_top_wr_bits(VDIN_TOP_DOUBLE_CTRL, WR_SEL_DIS,
+				AFBCE_OUT_SEL_BIT, VDIN_REORDER_SEL_WID);
 
 			/* axi write protection
 			 * for HDMI cable plug/unplug crash issue

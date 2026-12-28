@@ -366,6 +366,7 @@ void vdin_dmc_ctrl(struct vdin_dev_s *devp, bool on_off);
 void vdin_pause_mif_write(struct vdin_dev_s *devp, unsigned int rdma_enable);
 bool vdin_check_is_spd_data(struct vdin_dev_s *devp);
 bool vdin_check_spd_data_chg(struct vdin_dev_s *devp);
+void vdin_top_wr_bits(u32 reg, u32 value, u32 start, u32 len);
 void vdin_sw_reset(struct vdin_dev_s *devp);
 void vdin_bist(struct vdin_dev_s *devp, unsigned int mode);
 unsigned int vdin_calculate_common_divisor(unsigned int x, unsigned int y);

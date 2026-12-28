@@ -2843,6 +2843,18 @@ void vdin_set_canvas_id(struct vdin_dev_s *devp, unsigned int rdma_enable,
 #endif
 }
 
+static DEFINE_SPINLOCK(vdin_top_lock);
+
+/* the top registers hold bits of both vdins, which start and stop on their own */
+void vdin_top_wr_bits(u32 reg, u32 value, u32 start, u32 len)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&vdin_top_lock, flags);
+	wr_bits(0, reg, value, start, len);
+	spin_unlock_irqrestore(&vdin_top_lock, flags);
+}
+
 void vdin_pause_mif_write(struct vdin_dev_s *devp, unsigned int rdma_enable)
 {
 #ifndef CONFIG_AMLOGIC_ZAPPER_CUT
@@ -3595,9 +3607,9 @@ void vdin_set_double_write_regs(struct vdin_dev_s *devp)
 	if (devp->double_wr) {
 		if (devp->index == 0) {
 			/* vdin0 normal->afbce, small->mif0 */
-			wr_bits(0, VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN0_NOR,
+			vdin_top_wr_bits(VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN0_NOR,
 				AFBCE_OUT_SEL_BIT, VDIN_REORDER_SEL_WID);
-			wr_bits(0, VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN0_SML,
+			vdin_top_wr_bits(VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN0_SML,
 				MIF0_OUT_SEL_BIT, VDIN_REORDER_SEL_WID);
 			/* enable both channel for double wr */
 			/*wr(0, VDIN_LFIFO_CTRL, 0xc0060f00);*/
@@ -3749,19 +3761,19 @@ void vdin_set_default_regmap(struct vdin_dev_s *devp)
 
 		if (devp->index == 0) {
 			/* vdin0 normal->mif0 */
-			wr_bits(0, VDIN_TOP_DOUBLE_CTRL, WR_SEL_DIS,
+			vdin_top_wr_bits(VDIN_TOP_DOUBLE_CTRL, WR_SEL_DIS,
 				AFBCE_OUT_SEL_BIT, VDIN_REORDER_SEL_WID);
-			wr_bits(0, VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN0_NOR,
+			vdin_top_wr_bits(VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN0_NOR,
 				MIF0_OUT_SEL_BIT, VDIN_REORDER_SEL_WID);
 			wr(offset, VDIN_HDR2_MATRIXI_EN_CTRL, 0);
 		} else {
 #ifndef CONFIG_AMLOGIC_ZAPPER_CUT
 			if (devp->dtdata->hw_ver == VDIN_HW_T7)
-				wr_bits(0, VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN1_SML,
+				vdin_top_wr_bits(VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN1_SML,
 					MIF1_OUT_SEL_BIT, VDIN_REORDER_SEL_WID);
 			else
 #endif
-				wr_bits(0, VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN1_NOR,
+				vdin_top_wr_bits(VDIN_TOP_DOUBLE_CTRL, WR_SEL_VDIN1_NOR,
 					MIF1_OUT_SEL_BIT, VDIN_REORDER_SEL_WID);
 		}
 	}
@@ -3878,9 +3890,9 @@ void vdin_set_default_regmap(struct vdin_dev_s *devp)
 	if (is_meson_txhd2_cpu()) {
 		wr(offset, VDIN_ASFIFO_CTRL1, 0x80e4);
 		if (devp->vdin_function_sel & VDIN_MUX_VDIN0_HIST)
-			wr_bits(0, VDIN_TOP_MISC, 1, 24, 1);
+			vdin_top_wr_bits(VDIN_TOP_MISC, 1, 24, 1);
 		else
-			wr_bits(0, VDIN_TOP_MISC, 0, 24, 1);
+			vdin_top_wr_bits(VDIN_TOP_MISC, 0, 24, 1);
 	} else {
 		wr(offset, VDIN_HIST_CTRL, 0x00000003);
 		/* [28:16] hist.win_hs           = 0 */
@@ -7409,15 +7421,15 @@ void vdin_sw_reset(struct vdin_dev_s *devp)
 		return;
 
 	if (devp->index) {
-		wr_bits(0, VDIN_TOP_MISC, 1, 27, 1); //vdin1
-		wr_bits(0, VDIN_TOP_MISC, 0, 27, 1); //vdin1
-		wr_bits(0, VDIN_TOP_MISC, 1, 30, 1); //wrmif1
-		wr_bits(0, VDIN_TOP_MISC, 0, 30, 1); //wrmif1
+		vdin_top_wr_bits(VDIN_TOP_MISC, 1, 27, 1); //vdin1
+		vdin_top_wr_bits(VDIN_TOP_MISC, 0, 27, 1); //vdin1
+		vdin_top_wr_bits(VDIN_TOP_MISC, 1, 30, 1); //wrmif1
+		vdin_top_wr_bits(VDIN_TOP_MISC, 0, 30, 1); //wrmif1
 	} else {
-		wr_bits(0, VDIN_TOP_MISC, 1, 26, 1); //vdin0
-		wr_bits(0, VDIN_TOP_MISC, 0, 26, 1); //vdin0
-		wr_bits(0, VDIN_TOP_MISC, 1, 29, 1); //wrmif0
-		wr_bits(0, VDIN_TOP_MISC, 0, 29, 1); //wrmif0
+		vdin_top_wr_bits(VDIN_TOP_MISC, 1, 26, 1); //vdin0
+		vdin_top_wr_bits(VDIN_TOP_MISC, 0, 26, 1); //vdin0
+		vdin_top_wr_bits(VDIN_TOP_MISC, 1, 29, 1); //wrmif0
+		vdin_top_wr_bits(VDIN_TOP_MISC, 0, 29, 1); //wrmif0
 	}
 }
 
