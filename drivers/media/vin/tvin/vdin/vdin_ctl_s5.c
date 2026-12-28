@@ -1914,6 +1914,8 @@ static inline void vdin_set_wr_ctrl_s5(struct vdin_dev_s *devp,
 		wr_bits(offset, VDIN_WRMIF_CTRL, 1, 31, 1);
 	}
 	wr_bits(offset, VDIN_WRMIF_CTRL, 1, 19, 1);
+	/* reg_wr_words_lim: an input may end above the write window's last line */
+	wr_bits(offset, VDIN_WRMIF_CTRL2, 0, 14, 4);
 }
 
 void vdin_set_wr_ctrl_vsync_s5(struct vdin_dev_s *devp,

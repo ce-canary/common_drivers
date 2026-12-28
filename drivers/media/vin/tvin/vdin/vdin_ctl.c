@@ -3806,6 +3806,9 @@ void vdin_set_default_regmap(struct vdin_dev_s *devp)
 		DISCARD_BEF_LINE_FIFO_BIT, DISCARD_BEF_LINE_FIFO_WID);
 	wr_bits(offset, VDIN_WR_CTRL2, VDIN_WR_BURST_MODE,
 		VDIN_WR_BURST_MODE_BIT, VDIN_WR_BURST_MODE_WID);
+	/* an input may end above the write window's last line */
+	wr_bits(offset, VDIN_WR_CTRL2, 0,
+		VDIN_WR_WORDS_LIMIT_BIT, VDIN_WR_WORDS_LIMIT_WID);
 	if (get_cpu_type() >= MESON_CPU_MAJOR_ID_GXL)
 		wr_bits(offset, VDIN_WR_CTRL2, 1,
 			VDIN_WR_DATA_EXT_EN_BIT, VDIN_WR_DATA_EXT_EN_WID);

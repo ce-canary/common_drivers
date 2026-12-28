@@ -300,6 +300,11 @@
 /* 0:normal mode */
 #define VDIN_WR_DATA_EXT_EN_BIT		18
 #define VDIN_WR_DATA_EXT_EN_WID		1
+/* no write request before this many units of 256 bytes, or the last line of the
+ * write window, are ready; bits 10:9 hold the upper two bits, 0 after a reset
+ */
+#define VDIN_WR_WORDS_LIMIT_BIT		16
+#define VDIN_WR_WORDS_LIMIT_WID		2
 /*0: 1 word in 1burst, 1: 2 words in 1burst;
  *10: 4 words in 1burst; 11: reserved
  */
