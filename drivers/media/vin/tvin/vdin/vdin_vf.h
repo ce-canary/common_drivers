@@ -152,6 +152,8 @@ struct vf_entry {
 	unsigned int v4l2_entries;
 	/* its frame did not start with its own address and source */
 	bool v4l2_unlanded;
+	/* the least its source gives in the frame it holds, 0 when not known */
+	int v4l2_lines;
 	/* the layout its canvases or addresses hold; none once its buffer
 	 * moved
 	 */

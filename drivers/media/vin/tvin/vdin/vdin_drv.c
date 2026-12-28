@@ -4175,7 +4175,8 @@ irqreturn_t vdin_v4l2_isr(int irq, void *dev_id)
 	unsigned int offset;
 	unsigned int protect_mode;
 	bool blank, lost;
-	unsigned int input, mask;
+	unsigned int input, mask, window;
+	const struct vinfo_s *vinfo = get_current_vinfo();
 
 	if (!devp)
 		return IRQ_HANDLED;
@@ -4231,8 +4232,12 @@ irqreturn_t vdin_v4l2_isr(int irq, void *dev_id)
 		mask = BIT(vfe->v4l2_input);
 		if (!vfe->v4l2_unlanded &&
 		    (!devp->v4l2_one_field || (devp->irq_cnt & 1))) {
-			/* the first frame after a gap may be partial */
-			if ((blank || (devp->vdin_v4l2.last_blank & mask)) && devp->last_wr_vfe) {
+			/* the first frame after a gap may be partial, and one with
+			 * fewer lines than its source has ended early
+			 */
+			if ((blank || (devp->vdin_v4l2.last_blank & mask) ||
+			     (int)vdin_get_active_v(devp) < vfe->v4l2_lines) &&
+			    devp->last_wr_vfe) {
 				devp->last_wr_vfe->flag |= VF_FLAG_NEED_DROP;
 				vdin_drop_frame_info(devp, "blank or partial input");
 			}
@@ -4352,6 +4357,20 @@ irqreturn_t vdin_v4l2_isr(int irq, void *dev_id)
 	curr_wr_vfe = devp->curr_wr_vfe;
 	input = curr_wr_vfe->v4l2_input;
 	curr_wr_vfe->v4l2_unlanded = vdin_v4l2_unlanded(devp, curr_wr_vfe);
+	/* the blend has every line and vd1 its window, which may move at each
+	 * vsync
+	 */
+	curr_wr_vfe->v4l2_lines = 0;
+	if (devp->v4l2_port[input] == TVIN_PORT_VIU1_WB0_POST_BLEND) {
+		curr_wr_vfe->v4l2_lines = devp->v_active_org;
+	} else if (devp->v4l2_port[input] == TVIN_PORT_VIU1_WB0_VD1) {
+		window = rd(0, is_meson_s5_cpu() || is_meson_t3x_cpu() ?
+			    S5_VPP_POSTBLEND_VD1_V_START_END : VPP_POSTBLEND_VD1_V_START_END);
+		curr_wr_vfe->v4l2_lines = (window & 0x1fff) - (window >> 16 & 0x1fff) + 1;
+		/* the window is of one field, also where vd1 is a frame */
+		if (vinfo->field_height < vinfo->height && get_video_frm2fld_support())
+			curr_wr_vfe->v4l2_lines *= 2;
+	}
 	if (!curr_wr_vfe->v4l2_unlanded) {
 		devp->vdin_v4l2.pending &= ~BIT(input);
 		/* no frame of an older schedule is written any more */

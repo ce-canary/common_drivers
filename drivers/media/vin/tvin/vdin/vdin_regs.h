@@ -86,6 +86,7 @@
 /* vpp */
 #define VPP_POSTBLEND_VD1_H_START_END 0x1d1c
 #define VPP_POSTBLEND_VD1_V_START_END 0x1d1d
+#define S5_VPP_POSTBLEND_VD1_V_START_END 0x1d04
 
 /* VDIN0        8'h00 - 8'h7f */
 /* VDIN1        8'h80 - 8'hef */

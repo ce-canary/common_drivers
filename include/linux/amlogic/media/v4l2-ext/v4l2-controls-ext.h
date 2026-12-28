@@ -618,6 +618,9 @@ enum v4l2_ext_adc_calibration_type {
  * filled it in userbits[0] and the entries of its list in userbits[1]. Its
  * width is in frames (low byte) and seconds (high byte), its height in
  * minutes and hours.
+ *
+ * A frame that ended early is dropped without an event, so a client
+ * must restart its stream after a change of the output mode.
  */
 #define V4L2_CID_EXT_CAPTURE_INPUT_SCHEDULE                                    \
 	(V4L2_CID_USER_EXT_CAPTURE_BASE + 9)
