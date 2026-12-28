@@ -516,6 +516,7 @@ static int vdin_vidioc_qbuf(struct file *file, void *priv,
 	int ret = 0;
 	struct vb2_v4l2_buffer *vb = NULL;
 	struct vdin_vb_buff *vdin_buf = NULL;
+	struct vframe_s *vf;
 	unsigned int num_planes;
 	bool started;
 
@@ -542,12 +543,13 @@ static int vdin_vidioc_qbuf(struct file *file, void *priv,
 	if (started) {
 		devp->vdin_v4l2.stats.que_cnt++;
 		if (!IS_ERR_OR_NULL(vdin_buf->v4l2_vframe_s)) {
-			receiver_vf_put(vdin_buf->v4l2_vframe_s, devp->vfp);
+			vf = vdin_buf->v4l2_vframe_s;
+			/* the isr can set the next frame as soon as this one is back */
+			vdin_buf->v4l2_vframe_s = NULL;
+			receiver_vf_put(vf, devp->vfp);
 			dprintk(3, "[%s]vf idx:%d (0x%p) put back to pool,fd=%d\n",
 				__func__,
-				vdin_buf->v4l2_vframe_s->index, devp->vfp, p->m.fd);
-
-			vdin_buf->v4l2_vframe_s = NULL;
+				vf->index, devp->vfp, p->m.fd);
 		} else {
 			dprintk(0, "err vf null\n");
 		}
