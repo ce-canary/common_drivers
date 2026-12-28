@@ -1961,6 +1961,9 @@ void vdin_stop_dec(struct vdin_dev_s *devp)
 	vdin_frame_lock_check(devp, 0);
 
 	disable_irq(devp->irq);
+#ifdef CONFIG_AMLOGIC_MEDIA_RDMA
+	rdma_clear(devp->rdma_handle);
+#endif
 	if (cpu_after_eq(MESON_CPU_MAJOR_ID_TM2) && devp->index == 0 &&
 	    devp->vpu_crash_irq > 0)
 		disable_irq(devp->vpu_crash_irq);
@@ -2050,10 +2053,6 @@ void vdin_stop_dec(struct vdin_dev_s *devp)
 	/*		       VPU_VIU_VDIN0,*/
 	/*		       VPU_MEM_POWER_DOWN);*/
 	vdin_vpu_clk_mem_pd(devp, 0);
-	//TBD: rdma_clear move to the below of disable_irq(devp->irq);
-#ifdef CONFIG_AMLOGIC_MEDIA_RDMA
-	rdma_clear(devp->rdma_handle);
-#endif
 	/* a pending schedule dies with the stream; the frontend keeps its
 	 * writer until the disarm below
 	 */
